@@ -1,0 +1,5 @@
+{
+  "name": "RoboSim 6-DOF",
+  "description": "A high-fidelity 3D industrial robot simulation featuring 6-DOF manual control, physics-based object interaction, automated pick-and-place tasks, and motion recording.",
+  "requestFramePermissions": []
+}
