@@ -65,13 +65,13 @@ interface InteractableProps {
 
 export const InteractableBox: React.FC<InteractableProps> = ({ position, color, name, onRegister }) => {
   const [ref] = useBox(() => ({
-    mass: 0.1, 
-    args: [0.3, 0.3, 0.3], // Reduced size
+    mass: 0.5, // Reduced mass for easier gripping
+    args: [0.5, 0.5, 0.5],
     position,
-    material: { friction: 0.9, restitution: 0.0 }, 
+    material: { friction: 0.8, restitution: 0.0 }, // High friction to prevent slipping
     userData: { name, type: 'graspable' },
-    linearDamping: 0.5, 
-    angularDamping: 0.5, 
+    linearDamping: 0.5, // Stop sliding
+    angularDamping: 0.5, // Stop rolling
   }));
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export const InteractableBox: React.FC<InteractableProps> = ({ position, color, 
 
   return (
     <mesh ref={ref as any} castShadow receiveShadow userData={{ name, type: 'graspable' }}>
-      <boxGeometry args={[0.3, 0.3, 0.3]} />
+      <boxGeometry args={[0.5, 0.5, 0.5]} />
       <meshStandardMaterial color={color} />
     </mesh>
   );
@@ -88,10 +88,10 @@ export const InteractableBox: React.FC<InteractableProps> = ({ position, color, 
 
 export const InteractableCylinder: React.FC<InteractableProps> = ({ position, color, name, onRegister }) => {
   const [ref] = useCylinder(() => ({
-    mass: 0.1,
-    args: [0.15, 0.15, 0.4, 16], // Reduced size
+    mass: 0.5,
+    args: [0.3, 0.3, 0.6, 16],
     position,
-    material: { friction: 0.9, restitution: 0 },
+    material: { friction: 0.8, restitution: 0 },
     userData: { name, type: 'graspable' },
     linearDamping: 0.5,
     angularDamping: 0.5,
@@ -103,7 +103,7 @@ export const InteractableCylinder: React.FC<InteractableProps> = ({ position, co
 
   return (
     <mesh ref={ref as any} castShadow receiveShadow userData={{ name, type: 'graspable' }}>
-      <cylinderGeometry args={[0.15, 0.15, 0.4, 16]} />
+      <cylinderGeometry args={[0.3, 0.3, 0.6, 16]} />
       <meshStandardMaterial color={color} />
     </mesh>
   );

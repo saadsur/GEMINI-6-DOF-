@@ -24,10 +24,10 @@ export const RobotArm: React.FC<RobotArmProps> = ({ targetState, setActualState,
   const gripperLeftRef = useRef<Mesh>(null);
   const gripperRightRef = useRef<Mesh>(null);
   
-  // Physics body for the gripper "Palm"
+  // Physics body for the gripper "Palm". 
   const [palmBody, palmApi] = useBox(() => ({
     type: 'Kinematic',
-    args: [0.2, 0.2, 0.2], 
+    args: [0.25, 0.25, 0.25], 
     position: [0, 5, 0]
   }));
 
@@ -49,8 +49,7 @@ export const RobotArm: React.FC<RobotArmProps> = ({ targetState, setActualState,
     j6Ref.current.rotation.z = lerpAngle(j6Ref.current.rotation.z, targetState.joints.j6 * degToRad, LERP_SPEED);
 
     // 2. Gripper Animation
-    // Increase the open gap to accommodate objects
-    const targetGap = targetState.gripperOpen ? 0.2 : 0.05; 
+    const targetGap = targetState.gripperOpen ? 0.15 : 0.02;
     if (gripperLeftRef.current && gripperRightRef.current) {
         gripperLeftRef.current.position.x = lerpAngle(gripperLeftRef.current.position.x, -targetGap, LERP_SPEED * 2);
         gripperRightRef.current.position.x = lerpAngle(gripperRightRef.current.position.x, targetGap, LERP_SPEED * 2);
@@ -63,9 +62,8 @@ export const RobotArm: React.FC<RobotArmProps> = ({ targetState, setActualState,
     flange.getWorldPosition(worldPos);
 
     // Offset to match the physical center of the fingers
-    // Hierarchy: J6 -> Gripper structure -> Fingers
-    // Adjust this offset based on visual placement of the gripper fingers
-    const offset = new Vector3(0, 0.45, 0).applyQuaternion(worldQuat);
+    // Hierarchy: J6 -> Wrist Length -> Gripper
+    const offset = new Vector3(0, 0.4, 0).applyQuaternion(worldQuat);
     worldPos.add(offset);
 
     palmApi.position.set(worldPos.x, worldPos.y, worldPos.z);
@@ -123,15 +121,14 @@ export const RobotArm: React.FC<RobotArmProps> = ({ targetState, setActualState,
                              </mesh>
 
                              {/* Joint 4 (Wrist 1) - Rotates Z (Roll) */}
-                             {/* Shifted up to clear forearm */}
-                             <group position={[0, ROBOT_DIMS.link2Height/2 + 0.1, 0]} ref={j4Ref}>
+                             <group position={[0, ROBOT_DIMS.link2Height/2, 0]} ref={j4Ref}>
                                 <mesh position={[0, 0.1, 0]}>
                                     <cylinderGeometry args={[0.4, 0.4, 0.3]} />
                                     <meshStandardMaterial color={COLORS.robotJoint} />
                                 </mesh>
 
                                 {/* Wrist 2 Housing */}
-                                <group position={[0, 0.4, 0]}>
+                                <group position={[0, 0.3, 0]}>
                                     
                                     {/* Joint 5 (Wrist 2) - Rotates X (Pitch) */}
                                     <group ref={j5Ref}>
@@ -141,22 +138,20 @@ export const RobotArm: React.FC<RobotArmProps> = ({ targetState, setActualState,
                                         </mesh>
 
                                         {/* Wrist Flange Holder */}
-                                        {/* Shifted up to clear wrist pitch */}
-                                        <group position={[0, 0.35, 0]}>
+                                        <group position={[0, 0.3, 0]}>
                                             <mesh>
                                                 <boxGeometry args={[0.4, 0.5, 0.4]} />
                                                 <meshStandardMaterial color={COLORS.robotLink} />
                                             </mesh>
 
                                             {/* Joint 6 (Flange) - Rotates Z (Roll) */}
-                                            {/* This is the axis the gripper rotates around. */}
-                                            <group position={[0, 0.35, 0]} ref={j6Ref}>
+                                            <group position={[0, 0.3, 0]} ref={j6Ref}>
                                                 <mesh>
                                                     <cylinderGeometry args={[0.35, 0.35, 0.1]} />
                                                     <meshStandardMaterial color="#333" />
                                                 </mesh>
 
-                                                {/* GRIPPER ASSEMBLY - Children of J6 rotate with it */}
+                                                {/* GRIPPER ASSEMBLY */}
                                                 <group position={[0, 0.1, 0]}>
                                                     <mesh position={[0, 0.05, 0]}>
                                                         <boxGeometry args={[0.8, 0.1, 0.3]} />
@@ -232,7 +227,7 @@ const GripperLogic = ({
                 }
             });
 
-            // Grip threshold increased slightly
+            // Grip threshold
             if (closestObj && closestDist < 1.0) {
                 setAttachedRef(closestObj);
             }

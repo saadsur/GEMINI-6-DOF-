@@ -2,17 +2,16 @@ export const JOINT_LIMITS = {
   j1: { min: -170, max: 170 },
   j2: { min: -90, max: 90 },
   j3: { min: -90, max: 90 },
-  j4: { min: -180, max: 180 },
-  j5: { min: -120, max: 120 },
-  j6: { min: -360, max: 360 },
+  j4: { min: -18, max: 18 },
+  j5: { min: -110, max: 110 },
+  j6: { min: -18, max: 18 },
 };
 
 // Robot Geometry Dimensions (Simulated units)
-// Increased link lengths to ensure the robot can reach the table center (x=2.5, y=2.5)
 export const ROBOT_DIMS = {
   baseHeight: 1.0,
-  link1Height: 1.8, // Increased from 1.5
-  link2Height: 1.8, // Increased from 1.5
+  link1Height: 1.5, // Upper arm length
+  link2Height: 1.5, // Forearm length
   wristLength: 0.6, // Distance from J5 axis to tooltip
 };
 

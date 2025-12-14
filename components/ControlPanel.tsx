@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { JOINT_LIMITS } from '../constants';
 import { JointAngles, RobotState } from '../types';
 
@@ -7,7 +7,6 @@ interface ControlPanelProps {
   onUpdate: (newState: RobotState) => void;
   onRunTask: (taskName: string) => void;
   onSpawnRandom: () => void; // New Prop
-  onAICommand: (prompt: string) => Promise<string>;
   isProcessing: boolean;
   
   // Recording props
@@ -23,7 +22,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onUpdate,
   onRunTask,
   onSpawnRandom,
-  onAICommand,
   isProcessing,
   isRecording,
   toggleRecording,
@@ -31,10 +29,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   playRecording,
   isPlaying
 }) => {
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [aiStatus, setAiStatus] = useState('');
-  const [isAiProcessing, setIsAiProcessing] = useState(false);
-
   const handleSliderChange = (joint: keyof JointAngles, value: number) => {
     if (isProcessing || isPlaying) return;
     onUpdate({
@@ -54,21 +48,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
     });
   };
 
-  const handleAISubmit = async () => {
-    if (!aiPrompt.trim()) return;
-    setIsAiProcessing(true);
-    setAiStatus('Processing command...');
-    try {
-      const result = await onAICommand(aiPrompt);
-      setAiStatus(result);
-      setAiPrompt('');
-    } catch (error) {
-      setAiStatus('Error: ' + (error instanceof Error ? error.message : 'Unknown error'));
-    } finally {
-      setIsAiProcessing(false);
-    }
-  };
-
   return (
     <div className="absolute top-4 right-4 w-80 bg-gray-900/90 backdrop-blur-md p-4 rounded-xl text-white shadow-2xl border border-gray-700 max-h-[90vh] overflow-y-auto">
       <h2 className="text-xl font-bold mb-4 text-orange-500 flex items-center gap-2">
@@ -78,32 +57,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </svg>
         RoboSim Control
       </h2>
-
-      {/* AI Commander */}
-      <div className="mb-6 p-3 bg-gray-800 rounded-lg border border-gray-600">
-        <h3 className="text-sm uppercase tracking-wider text-purple-400 font-semibold mb-2">AI Commander</h3>
-        <div className="space-y-2">
-            <textarea 
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Describe a task (e.g., 'Pick up the red box and shake it')"
-                className="w-full h-16 bg-gray-900 border border-gray-700 rounded p-2 text-xs text-white resize-none focus:border-purple-500 focus:outline-none"
-                disabled={isAiProcessing || isProcessing || isPlaying}
-            />
-            <button
-                onClick={handleAISubmit}
-                disabled={isAiProcessing || isProcessing || isPlaying || !aiPrompt.trim()}
-                className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed p-2 rounded text-xs font-bold transition-colors text-white"
-            >
-                {isAiProcessing ? 'PLANNING...' : 'EXECUTE'}
-            </button>
-            {aiStatus && (
-                <div className="text-xs text-gray-300 bg-gray-900/50 p-2 rounded border border-gray-700">
-                    {aiStatus}
-                </div>
-            )}
-        </div>
-      </div>
 
       {/* Manual Controls */}
       <div className="space-y-4 mb-6">
@@ -156,7 +109,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <button
             onClick={onSpawnRandom}
             disabled={isProcessing || isPlaying}
-            className="w-full mb-2 bg-gray-700 hover:bg-gray-600 p-2 rounded text-xs font-semibold disabled:opacity-50 transition border border-gray-500"
+            className="w-full mb-2 bg-purple-700 hover:bg-purple-600 p-2 rounded text-xs font-semibold disabled:opacity-50 transition border border-purple-500"
         >
             + Spawn Random Object
         </button>
@@ -220,7 +173,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       {/* Help */}
       <div className="mt-4 text-xs text-gray-400 border-t border-gray-800 pt-2">
          <p>1. Spawn Object</p>
-         <p>2. Use AI or Click 'Pick Random'</p>
+         <p>2. Click 'Pick Random' to auto-calculate path (IK)</p>
       </div>
     </div>
   );

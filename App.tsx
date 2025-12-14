@@ -7,9 +7,8 @@ import { RobotArm } from './components/RobotArm';
 import { Floor, Workbench, DropZone, InteractableBox } from './components/PhysicsObjects';
 import { ControlPanel } from './components/ControlPanel';
 import { RobotState, JointAngles, HOME_JOINTS, RecordedFrame } from './types';
-import { JOINT_LIMITS } from './constants';
+import { JOINT_LIMITS, ROBOT_DIMS } from './constants';
 import { solveIK } from './kinematics';
-import { GoogleGenAI, FunctionDeclaration, Type } from "@google/genai";
 
 const App: React.FC = () => {
   // --- STATE ---
@@ -22,6 +21,7 @@ const App: React.FC = () => {
       { id: 'box1', pos: [2.5, 2.5, 0], color: '#e74c3c' }
   ]);
   
+  // Track the ID of the object we want to pick
   const [targetObjectId, setTargetObjectId] = useState<string | null>('box1');
 
   const handleUpdateRobotState = (newState: RobotState) => {
@@ -87,200 +87,69 @@ const App: React.FC = () => {
   // --- SPAWN LOGIC ---
   const spawnRandomObject = () => {
       const id = `box_${Date.now()}`;
-      // Random pos on table: X=[1.5, 3.0], Z=[-1, 1], Y=2.5
-      // With increased arm length, we can reach further, but let's keep it safe.
-      const x = 1.8 + Math.random() * 1.0; 
-      const z = -0.8 + Math.random() * 1.6;
+      // Random pos on table: X=[1.5, 3.5], Z=[-1, 1], Y=2.5
+      const x = 1.5 + Math.random() * 1.5;
+      const z = -1.0 + Math.random() * 2.0;
       const color = '#' + Math.floor(Math.random()*16777215).toString(16);
       
-      setDynamicObjects(prev => [...prev, { id, pos: [x, 2.5, z], color }]);
+      setDynamicObjects([{ id, pos: [x, 2.5, z], color }]);
+      setTargetObjectId(id);
   };
 
-  // --- GEMINI AI COMMANDER ---
-  const handleAICommand = async (prompt: string): Promise<string> => {
-    if (!process.env.API_KEY) return "API Key not found in environment.";
-
-    try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      
-      const toolExec: FunctionDeclaration = {
-          name: 'generateTrajectory',
-          description: 'Calculate and execute a high-level robot trajectory based on user intent.',
-          parameters: {
-              type: Type.OBJECT,
-              properties: {
-                  actions: { 
-                      type: Type.ARRAY, 
-                      description: "List of actions to perform. Valid: 'PICK', 'PLACE', 'HOME', 'WAVE', 'SHAKE'",
-                      items: { type: Type.STRING }
-                  },
-                  targetDescription: {
-                      type: Type.STRING,
-                      description: "For 'PICK', description of the object."
-                  }
-              },
-              required: ['actions']
-          }
-      };
-
-      const objectList = dynamicObjects.map(o => `Object ID: ${o.id}, Color: ${o.color}, Position: [${o.pos[0].toFixed(1)}, ${o.pos[2].toFixed(1)}]`).join('\n');
-      const sysPrompt = `You are a robotic motion planner. The user controls a 6-DOF arm.
-      Objects on table:
-      ${objectList}
-      
-      User will ask to perform tasks. You must plan the sequence of actions.
-      Example: "Pick up the red box and shake it" -> actions: ["PICK", "SHAKE"]
-      Example: "Put it away" -> actions: ["PLACE", "HOME"]
-      
-      Available actions:
-      - PICK: Go to object, descend, grip, ascend.
-      - PLACE: Go to drop zone, descend, release, ascend.
-      - HOME: Go to safe home position.
-      - SHAKE: Perform a shaking motion.
-      - WAVE: Perform a waving motion.
-      
-      Return the 'generateTrajectory' tool call.
-      `;
-
-      const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
-          contents: prompt,
-          config: {
-              systemInstruction: sysPrompt,
-              tools: [{ functionDeclarations: [toolExec] }]
-          }
-      });
-
-      const fc = response.functionCalls?.[0];
-      if (fc && fc.name === 'generateTrajectory') {
-          const { actions, targetDescription } = fc.args as any;
-          
-          let targetId: string | undefined = undefined;
-          if (targetDescription) {
-             if (targetDescription.toLowerCase().includes('random')) {
-                  if (dynamicObjects.length > 0) targetId = dynamicObjects[Math.floor(Math.random() * dynamicObjects.length)].id;
-             } else {
-                  targetId = dynamicObjects[dynamicObjects.length - 1]?.id;
-             }
-          } else {
-             targetId = dynamicObjects[dynamicObjects.length - 1]?.id; 
-          }
-
-          // Execute the sequence
-          for (const action of actions) {
-              if (action === 'PICK') await runTask('PICK_RANDOM', targetId);
-              else if (action === 'PLACE') await runTask('PLACE');
-              else if (action === 'HOME') await runTask('HOME');
-              // Simple "Trajectory" for Shake/Wave (Hardcoded relative moves)
-              else if (action === 'SHAKE') await performShake();
-              else if (action === 'WAVE') await performWave();
-          }
-          
-          return `Executed sequence: ${actions.join(' -> ')}`;
-      }
-      
-      return response.text || "I didn't understand the command.";
-
-    } catch (e: any) {
-        console.error(e);
-        return "AI Error: " + e.message;
-    }
-  };
-
-  // --- TRAJECTORY UTILS ---
-  const performShake = async () => {
-      const current = currentStateRef.current.joints;
-      // Shake J6/J5
-      await animateToState({ ...current, j6: current.j6 + 30 }, false, 200);
-      await animateToState({ ...current, j6: current.j6 - 30 }, false, 200);
-      await animateToState({ ...current, j6: current.j6 + 30 }, false, 200);
-      await animateToState(current, false, 200);
-  };
-  
-  const performWave = async () => {
-      const current = currentStateRef.current.joints;
-      // Wave J4
-      await animateToState({ ...current, j4: current.j4 + 30 }, true, 300);
-      await animateToState({ ...current, j4: current.j4 - 30 }, true, 300);
-      await animateToState(current, true, 300);
-  };
-
-  const runTask = async (taskName: string, specificTargetId?: string) => {
-    if (isProcessing && taskName !== 'PICK_RANDOM') return; // Allow recursive calls if managed
+  // --- DYNAMIC TASK ENGINE (IK) ---
+  const runTask = async (taskName: string) => {
+    if (isProcessing) return;
     setIsProcessing(true);
 
     try {
-        const sequence: Array<{joints: JointAngles, gripperOpen: boolean, duration: number}> = [];
-
-        // Helper to plan cartesian path
-        const planCartesianMove = (startPos: Vector3, endPos: Vector3, steps: number, gripperOpen: boolean, durationMs: number) => {
-             const frames = [];
-             for(let i=1; i<=steps; i++) {
-                 const t = i / steps;
-                 const pos = new Vector3().lerpVectors(startPos, endPos, t);
-                 const sol = solveIK(pos);
-                 if (sol) {
-                     frames.push({ joints: sol, gripperOpen, duration: durationMs / steps });
-                 } else {
-                     console.warn("Unreachable point in path:", pos);
-                 }
-             }
-             return frames;
-        };
+        let sequence: Array<{joints: JointAngles, gripperOpen: boolean, duration: number}> = [];
 
         if (taskName === 'HOME') {
-            sequence.push({ joints: HOME_JOINTS, gripperOpen: true, duration: 2000 });
+            sequence = [{ joints: HOME_JOINTS, gripperOpen: true, duration: 2000 }];
         } 
-        else if (taskName === 'PICK_RANDOM' || taskName === 'PICK_BOX') {
-            const targetId = specificTargetId || targetObjectId;
-            if (!targetId || !sceneObjects[targetId]?.current) {
+        else if (taskName === 'PICK_RANDOM' || taskName === 'PICK_BOX' || taskName === 'PICK_CYL') {
+            if (!targetObjectId || !sceneObjects[targetObjectId]?.current) {
                 console.warn("Target object not found");
                 setIsProcessing(false);
                 return;
             }
 
-            const targetObj = sceneObjects[targetId].current;
+            const targetObj = sceneObjects[targetObjectId].current;
             const targetPos = new Vector3();
             targetObj.getWorldPosition(targetPos);
-            
-            // Grasp height: Object center + half height + offset
-            const GRASP_Y_OFFSET = 0.3; 
 
-            // 2. Hover (Approach)
-            const hoverPos = targetPos.clone().add(new Vector3(0, 1.5, 0));
+            console.log("IK Target:", targetPos);
+
+            // 1. Hover Position (2 units above object)
+            const hoverPos = targetPos.clone().add(new Vector3(0, 2.0, 0));
             const hoverJoints = solveIK(hoverPos);
             
-            // 3. Grasp
-            const graspPos = targetPos.clone().add(new Vector3(0, GRASP_Y_OFFSET, 0)); 
+            // 2. Grasp Position (Slightly above center to grab top)
+            const graspPos = targetPos.clone().add(new Vector3(0, 0.2, 0)); 
             const graspJoints = solveIK(graspPos);
 
-            if (!hoverJoints) {
-                 alert("Approach position unreachable!");
-                 setIsProcessing(false);
-                 return;
-            }
-            if (!graspJoints) {
-                alert("Grasp position unreachable! Try moving the object closer.");
+            if (!hoverJoints || !graspJoints) {
+                alert("Target Unreachable!");
                 setIsProcessing(false);
                 return;
             }
 
-            // Add Hover
-            sequence.push({ joints: hoverJoints, gripperOpen: true, duration: 1500 });
-            
-            // Cartesian Move Down (Linear)
-            const downPath = planCartesianMove(hoverPos, graspPos, 15, true, 1200);
-            sequence.push(...downPath);
-
-            // Close Gripper
-            sequence.push({ joints: graspJoints, gripperOpen: false, duration: 500 });
-            
-            // Cartesian Move Up (Linear)
-            const upPath = planCartesianMove(graspPos, hoverPos, 15, false, 1200);
-            sequence.push(...upPath);
+            // Build Sequence
+            sequence = [
+                // Move to Hover
+                { joints: hoverJoints, gripperOpen: true, duration: 1500 },
+                // Lower to Grasp
+                { joints: graspJoints, gripperOpen: true, duration: 1000 },
+                // Close Gripper
+                { joints: graspJoints, gripperOpen: false, duration: 500 },
+                // Lift Back to Hover
+                { joints: hoverJoints, gripperOpen: false, duration: 1000 },
+            ];
         }
         else if (taskName === 'PLACE') {
-            const placePos = new Vector3(-2.5, 1.5, 0); // Drop zone
+            // Hardcoded Place Zone for now [-2.5, 1, 0]
+            // We want to place at [-2.5, 1.5, 0]
+            const placePos = new Vector3(-2.5, 1.5, 0);
             const hoverPlacePos = new Vector3(-2.5, 3.0, 0);
 
             const placeJoints = solveIK(placePos);
@@ -292,21 +161,18 @@ const App: React.FC = () => {
                  return;
             }
 
-            sequence.push({ joints: hoverPlaceJoints, gripperOpen: false, duration: 2000 });
-            
-            // Linear Down
-            const downPath = planCartesianMove(hoverPlacePos, placePos, 15, false, 1200);
-            sequence.push(...downPath);
-            
-            // Release
-            sequence.push({ joints: placeJoints, gripperOpen: true, duration: 500 });
-            
-            // Linear Up
-            const upPath = planCartesianMove(placePos, hoverPlacePos, 15, true, 1200);
-            sequence.push(...upPath);
-
-            // Home
-            sequence.push({ joints: HOME_JOINTS, gripperOpen: true, duration: 1500 });
+            sequence = [
+                // Move to Hover Place
+                { joints: hoverPlaceJoints, gripperOpen: false, duration: 2000 },
+                // Lower
+                { joints: placeJoints, gripperOpen: false, duration: 1000 },
+                // Release
+                { joints: placeJoints, gripperOpen: true, duration: 500 },
+                // Lift
+                { joints: hoverPlaceJoints, gripperOpen: true, duration: 1000 },
+                // Home
+                { joints: HOME_JOINTS, gripperOpen: true, duration: 1500 }
+            ];
         }
 
         // Execute Sequence
@@ -329,7 +195,8 @@ const App: React.FC = () => {
         const animate = () => {
              const now = Date.now();
              const progress = Math.min((now - startTime) / duration, 1);
-             const ease = progress; 
+             // Ease In Out Cubic
+             const ease = progress < 0.5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
 
              const newJoints: any = {};
              (Object.keys(targetJoints) as Array<keyof JointAngles>).forEach(key => {
@@ -391,7 +258,6 @@ const App: React.FC = () => {
         onUpdate={handleUpdateRobotState}
         onRunTask={runTask}
         onSpawnRandom={spawnRandomObject}
-        onAICommand={handleAICommand}
         isProcessing={isProcessing}
         isRecording={isRecording}
         toggleRecording={() => setIsRecording(!isRecording)}
